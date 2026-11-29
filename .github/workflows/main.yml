@@ -1,0 +1,66 @@
+
+name: RDP Hardware Check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  secure-rdp:
+    runs-on: [self-hosted, windows, x64]
+    timeout-minutes: 3600
+
+    defaults:
+      run:
+        shell: powershell
+
+    steps:
+      - name: Verify Windows 11 Pro and Hardware
+        run: |
+          $os = (Get-CimInstance Win32_OperatingSystem).Caption
+          $cpu = (Get-CimInstance Win32_Processor |
+            Select-Object -First 1).Name.Trim()
+          $gpu = (Get-CimInstance Win32_VideoController |
+            Select-Object -ExpandProperty Name) -join ' | '
+          $ram = [math]::Round(
+            (Get-CimInstance Win32_PhysicalMemory |
+            Measure-Object Capacity -Sum).Sum / 1GB
+          )
+
+          Write-Host "SO: $os"
+          Write-Host "CPU: $cpu"
+          Write-Host "GPU: $gpu"
+          Write-Host "RAM: $ram GB"
+
+          Get-PhysicalDisk | ForEach-Object {
+            Write-Host (
+              "Disco: {0} | {1} | {2} | {3} GB" -f
+              $_.FriendlyName,
+              $_.BusType,
+              $_.MediaType,
+              [math]::Round($_.Size / 1GB)
+            )
+          }
+
+          $errors = @()
+
+          if ($os -notlike '*Windows 11 Pro*') {
+            $errors += "Esperado Windows 11 Pro: $os"
+          }
+
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object {
+              Write-Host "::error::$_"
+            }
+            exit 1
+          }
+
+          Write-Host "Verificacao concluida."
+
+      - name: Verify Network
+        run: |
+          Write-Host "Verificando conectividade..."
+          Test-NetConnection github.com -Port 443
+
+      - name: Complete
+        run: |
+          Write-Host "Diagnostico concluido."
